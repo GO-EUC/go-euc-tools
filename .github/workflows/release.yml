@@ -1,61 +1,53 @@
 name: release
 
-# Builds both tools from a version tag and publishes them as a GitHub Release with the assets
-# go-mark.exe, go-tint.exe and SHA256SUMS.txt. Cut a release with:
-#   git tag v1.0.0 && git push origin v1.0.0
-# Run it by hand (workflow_dispatch) to rebuild the assets of an existing tag.
+# Every push to main that changes a tool builds both tools and publishes them as a GitHub Release with the
+# assets go-mark.exe, go-tint.exe and SHA256SUMS.txt. No manual tagging: the version is YY.M.<run number>
+# (UTC year and month of the run, then this workflow's run number), e.g. 26.12.42, tag v26.12.42.
+# The month has no leading zero (26.3.17, not 26.03.17): .NET versions and SemVer do not allow one.
+# Run it by hand (workflow_dispatch) to release the current main without a change.
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths:
+      - 'go-mark/**'
+      - 'go-tint/**'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to release, e.g. v1.0.0
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   version:
-    name: Read the version from the tag
+    name: Compute the version
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      version: ${{ steps.tag.outputs.version }}
-      prerelease: ${{ steps.tag.outputs.prerelease }}
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - id: tag
+      - id: version
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          # v1.2.3 or v1.2.3-rc.1; the part after the v is the version stamped into the executables.
-          if ! [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
-            echo "::error::tag '$TAG' is not a version tag like v1.2.3 or v1.2.3-rc.1"
-            exit 1
-          fi
-          version="${BASH_REMATCH[1]}"
-          prerelease=false
-          [[ "$version" == *-* ]] && prerelease=true
+          version="$(date -u +%y).$(date -u +%-m).${RUN_NUMBER}"
           {
-            echo "tag=$TAG"
             echo "version=$version"
-            echo "prerelease=$prerelease"
+            echo "tag=v$version"
           } >> "$GITHUB_OUTPUT"
-          echo "tag $TAG, version $version, prerelease $prerelease"
+          echo "version $version, tag v$version"
 
   build:
     name: Build
     needs: version
     uses: ./.github/workflows/build.yml
     with:
-      ref: refs/tags/${{ needs.version.outputs.tag }}
+      ref: ${{ github.sha }}
       version: ${{ needs.version.outputs.version }}
 
   release:
@@ -79,19 +71,18 @@ jobs:
           done
           sha256sum -c SHA256SUMS.txt
 
+      # Tags the built commit. Re-running the same run (same run number, so same tag) replaces the assets.
       - name: Create the release, or replace the assets of an existing one
         working-directory: assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
-          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          SHA: ${{ github.sha }}
         run: |
           assets=(go-mark.exe go-tint.exe SHA256SUMS.txt)
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            flags=(--title "$TAG" --generate-notes --verify-tag)
-            [ "$PRERELEASE" = true ] && flags+=(--prerelease)
-            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$TAG" --generate-notes
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY"

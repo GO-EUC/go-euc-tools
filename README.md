@@ -23,7 +23,7 @@ gh release download --repo GO-EUC/go-euc-tools --pattern '*.exe' --pattern SHA25
 sha256sum -c SHA256SUMS.txt
 ```
 
-Without a tag this downloads the latest release; add the tag (`gh release download v1.0.0 ...`) to
+Without a tag this downloads the latest release; add the tag (`gh release download v26.12.1 ...`) to
 pin a version, which is what automation such as a benchmark framework should do.
 
 The executables are not code-signed, so Windows SmartScreen or antivirus may warn about them.
@@ -41,7 +41,7 @@ on `GO-EUC/go-euc-tools` only. Store it in the consuming repository as the secre
   env:
     GH_TOKEN: ${{ secrets.GO_EUC_TOOLS_TOKEN }}
   run: |
-    gh release download v1.0.0 --repo GO-EUC/go-euc-tools --dir tools \
+    gh release download v26.12.1 --repo GO-EUC/go-euc-tools --dir tools \
       --pattern '*.exe' --pattern SHA256SUMS.txt
     (cd tools && sha256sum -c SHA256SUMS.txt)
 ```
@@ -49,17 +49,17 @@ on `GO-EUC/go-euc-tools` only. Store it in the consuming repository as the secre
 The alternative is for the maintainers to make this repository (and so its releases) public, after
 which no token is needed.
 
-### Cutting a release
+### Releases are automatic
 
-Push a version tag; the *release* workflow builds both tools from the tag, stamps the version into
-them and publishes the GitHub Release:
+Every push to `main` that changes a tool (or the build/release workflows) runs the *release*
+workflow: it builds both tools, stamps the version into them and publishes a GitHub Release. There
+is no manual tagging. The version is `YY.M.<run number>`: the UTC year and month of the run, then
+the run number of the *release* workflow, which only goes up. For example `26.12.42`, tag
+`v26.12.42`. The month has no leading zero (`26.3.17`, not `26.03.17`), because .NET versions and
+SemVer do not allow one.
 
-```
-git tag v1.0.0 && git push origin v1.0.0
-```
-
-Tags look like `v1.2.3`, or `v1.2.3-rc.1` for a pre-release. To rebuild the assets of an existing
-tag, run the *release* workflow by hand with that tag; it replaces the assets of the release.
+To publish a release of the current `main` without a change, run the *release* workflow by hand.
+Re-running a failed run reuses its version and replaces the assets.
 
 ## Download the latest build
 
