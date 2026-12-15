@@ -10,6 +10,11 @@ if (options is null)
     ConsoleHost.Print(problem is null ? Options.Help : $"{problem}\n\n{Options.Help}", problem is not null);
     return problem is null ? 0 : 2;
 }
+if (options.ShowVersion)
+{
+    ConsoleHost.Print($"go-mark {Options.Version}", isError: false);
+    return 0;
+}
 if (options.ShowConsole) ConsoleHost.Open();
 
 try
@@ -52,7 +57,7 @@ static int Run(Options options)
     var clock = Stopwatch.StartNew();
     double interval = 1000.0 / options.MaxFps, due = 0, lastHousekeeping = 0;
     int frames = 0;
-    while (!stop && (options.Seconds == 0 || clock.Elapsed.TotalSeconds < options.Seconds))
+    while (!stop && !overlay.CloseRequested && (options.Seconds == 0 || clock.Elapsed.TotalSeconds < options.Seconds))
     {
         do Overlay.WaitForComposition();
         while (clock.Elapsed.TotalMilliseconds < due - 2);

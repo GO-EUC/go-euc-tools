@@ -43,6 +43,7 @@ There is no window other than the pattern. Stop it with `--seconds`, `--stop-fil
 | `--log` | `%TEMP%\go_tint_log.csv` | start time and every swap |
 | `--export`, `--export-flipped` | | write the pattern as a BMP and exit (works on any OS) |
 | `--console` | off | show a console window |
+| `--version` | | print the version and exit |
 
 ## Read a recording
 
@@ -63,4 +64,8 @@ above 5 is clearly a different colour. The pattern is assumed in the bottom righ
 - Use 100% display scaling. If the session uses HDR or automatic colour management, the colours may
   already differ before the remote display protocol is involved.
 - It has no frame counter, so it measures colour against the drawn values, not against a host recording.
+- Exit codes: 0 when it stopped normally (`--seconds`, `--stop-file`, Ctrl+C, or `taskkill` without
+  `/f`), 1 when it could not start (for example the folder of `--log` or `--stop-file` does not exist),
+  2 for a bad option. Started without a console (from a shortcut or a task), help and errors appear in
+  a message box that waits for a click.
 - Windows only. Not code-signed.

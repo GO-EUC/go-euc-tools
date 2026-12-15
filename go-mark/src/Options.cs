@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 
 namespace GoMark;
 
@@ -14,6 +15,11 @@ public sealed record Options
     public string LogPath { get; init; } = Path.Combine(Path.GetTempPath(), "go_mark_log.csv");
     public string? ExportPath { get; init; }
     public bool ShowConsole { get; init; }
+    public bool ShowVersion { get; init; }
+
+    /// <summary>The version stamped in at build time (-p:Version=...; 1.0.0 locally), plus the commit.</summary>
+    public static string Version =>
+        typeof(Options).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
     public const string Help = """
         go-mark: frame marker overlay for aligning RDP host and client recordings.
@@ -27,6 +33,7 @@ public sealed record Options
           --log PATH        CSV of every marker drawn          (default %TEMP%\go_mark_log.csv)
           --export PATH     write one marker (frame 1234, clock 45678) as BMP and exit
           --console         open a console window showing progress (default: no window)
+          --version         print the version and exit
 
         Without --console nothing is shown but the marker. Stop it with --seconds,
         --stop-file, Task Manager, or `taskkill /im go-mark.exe`. With --console,
@@ -42,6 +49,7 @@ public sealed record Options
             string name = args[i];
             if (name is "-h" or "--help" or "/?") return null;
             if (name == "--console") { o = o with { ShowConsole = true }; continue; }
+            if (name == "--version") { o = o with { ShowVersion = true }; continue; }
             if (i + 1 >= args.Length) throw new ArgumentException($"{name} needs a value");
             string v = args[++i];
             o = name switch

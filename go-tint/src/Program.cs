@@ -10,6 +10,11 @@ if (options is null)
     ConsoleHost.Print(problem is null ? Options.Help : $"{problem}\n\n{Options.Help}", problem is not null);
     return problem is null ? 0 : 2;
 }
+if (options.ShowVersion)
+{
+    ConsoleHost.Print($"go-tint {Options.Version}", isError: false);
+    return 0;
+}
 if (options.ShowConsole) ConsoleHost.Open();
 
 try
@@ -56,7 +61,7 @@ static int Run(Options options)
     double nextFlip = options.Flip > 0 ? options.Flip * 1000.0 : double.MaxValue, lastHousekeeping = 0;
     bool flipped = false;
     int swaps = 0;
-    while (!stop && (options.Seconds == 0 || clock.Elapsed.TotalSeconds < options.Seconds))
+    while (!stop && !overlay.CloseRequested && (options.Seconds == 0 || clock.Elapsed.TotalSeconds < options.Seconds))
     {
         Thread.Sleep(10);
         Overlay.PumpMessages();
