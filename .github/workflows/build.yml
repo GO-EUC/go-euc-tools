@@ -5,6 +5,17 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Called by release.yml to build the release assets from a tag.
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build (default the ref that triggered the run)
+        type: string
+        default: ''
+      version:
+        description: Version stamped into the executables, e.g. 1.2.0 (default the project's 1.0.0)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -13,18 +24,35 @@ jobs:
   windows:
     name: Build Windows executables
     runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
-      - name: Publish go-mark
-        run: dotnet publish go-mark/src/GoMark.csproj -c Release -r win-x64 -o artifacts
+      - name: Publish go-mark and go-tint
+        shell: pwsh
+        run: |
+          $extra = @(if ($env:VERSION) { "-p:Version=$env:VERSION" })
+          foreach ($project in 'go-mark/src/GoMark.csproj', 'go-tint/src/GoTint.csproj') {
+            dotnet publish $project -c Release -r win-x64 -o artifacts @extra
+            if ($LASTEXITCODE -ne 0) { throw "publish $project failed" }
+          }
 
-      - name: Publish go-tint
-        run: dotnet publish go-tint/src/GoTint.csproj -c Release -r win-x64 -o artifacts
+      - name: Check the version stamped into the executables
+        if: inputs.version != ''
+        shell: pwsh
+        run: |
+          foreach ($tool in 'go-mark', 'go-tint') {
+            $product = (Get-Item "./artifacts/$tool.exe").VersionInfo.ProductVersion
+            if (-not "$product".StartsWith("$env:VERSION")) { throw "$tool.exe has version '$product', expected $env:VERSION" }
+            "$tool $product"
+          }
 
       - name: Check the executables write their images
         shell: pwsh
@@ -62,12 +90,13 @@ jobs:
           }
           if ($mark.ExitCode -ne 0 -or $tint.ExitCode -ne 0) { throw 'an overlay exited with an error' }
 
+      # sha256sum format with LF line endings, so `sha256sum -c SHA256SUMS.txt` works on Linux too.
       - name: Write checksums
         shell: pwsh
         run: |
-          Get-FileHash artifacts/*.exe -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
-            Set-Content artifacts/SHA256SUMS.txt
+          $lines = Get-FileHash artifacts/*.exe -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
+          [IO.File]::WriteAllText("$PWD/artifacts/SHA256SUMS.txt", ($lines -join "`n") + "`n")
           Get-Content artifacts/SHA256SUMS.txt
 
       - name: Upload the executables
@@ -92,6 +121,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-dotnet@v6
         with:
