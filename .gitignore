@@ -1,0 +1,15 @@
+# .NET
+bin/
+obj/
+publish/
+artifacts/
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Test output and recordings
+results/
+*.avi
+*.mp4
+*.bmp
+.DS_Store

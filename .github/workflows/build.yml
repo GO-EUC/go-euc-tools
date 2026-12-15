@@ -1,0 +1,107 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Build Windows executables
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish go-mark
+        run: dotnet publish go-mark/src/GoMark.csproj -c Release -r win-x64 -o artifacts
+
+      - name: Publish go-tint
+        run: dotnet publish go-tint/src/GoTint.csproj -c Release -r win-x64 -o artifacts
+
+      - name: Check the executables write their images
+        shell: pwsh
+        run: |
+          foreach ($tool in 'go-mark', 'go-tint') {
+            $out = "$tool.bmp"
+            $p = Start-Process "./artifacts/$tool.exe" -ArgumentList '--export', $out -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "$tool --export exited with $($p.ExitCode)" }
+            $size = (Get-Item $out).Length
+            if ($size -ne 163894) { throw "$tool wrote $size bytes, expected 163894 (320 x 128)" }
+            "$tool ok ($size bytes)"
+          }
+
+      # Informational: starts both overlays at once for a few seconds and takes a screenshot.
+      # Hosted runners may not show overlays the way a real desktop does, so this does not fail the build.
+      - name: Run both overlays for 8 seconds and take a screenshot
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $mark = Start-Process ./artifacts/go-mark.exe -ArgumentList '--seconds', '8', '--log', 'smoke/go-mark-log.csv' -PassThru
+          $tint = Start-Process ./artifacts/go-tint.exe -ArgumentList '--seconds', '8', '--log', 'smoke/go-tint-log.csv' -PassThru
+          Start-Sleep -Seconds 4
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $bitmap.Save("$PWD/smoke/screen.png")
+          "screen $($screen.Width) x $($screen.Height)"
+          $mark.WaitForExit(); $tint.WaitForExit()
+          "go-mark exit code $($mark.ExitCode), go-tint exit code $($tint.ExitCode)"
+          foreach ($log in 'go-mark-log.csv', 'go-tint-log.csv') {
+            "$log : $((Get-Content "smoke/$log").Count) lines"
+            Get-Content "smoke/$log" | Select-Object -First 3
+          }
+          if ($mark.ExitCode -ne 0 -or $tint.ExitCode -ne 0) { throw 'an overlay exited with an error' }
+
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          Get-FileHash artifacts/*.exe -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Set-Content artifacts/SHA256SUMS.txt
+          Get-Content artifacts/SHA256SUMS.txt
+
+      - name: Upload the executables
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-euc-tools-win-x64
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload the overlay screenshot and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-smoke-test
+          path: smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  readers:
+    name: Check executables and Python readers agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - run: python tests/check_render_sync.py

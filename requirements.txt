@@ -1,0 +1,4 @@
+# Python readers and tests (go-mark/reader, go-tint/reader, tests/)
+numpy
+opencv-python-headless
+scikit-image
