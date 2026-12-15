@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 
 namespace GoTint;
 
@@ -16,6 +17,11 @@ public sealed record Options
     public string? ExportPath { get; init; }
     public string? ExportFlippedPath { get; init; }
     public bool ShowConsole { get; init; }
+    public bool ShowVersion { get; init; }
+
+    /// <summary>The version stamped in at build time (-p:Version=...; 1.0.0 locally), plus the commit.</summary>
+    public static string Version =>
+        typeof(Options).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
     public const string Help = """
         go-tint: sRGB colour test pattern overlay for checking colour through RDP.
@@ -34,6 +40,7 @@ public sealed record Options
           --export PATH     write the pattern as BMP and exit
           --export-flipped PATH   write the swapped picture as BMP and exit
           --console         open a console window showing progress (default: no window)
+          --version         print the version and exit
 
         Without --console nothing is shown but the pattern. Stop it with --seconds,
         --stop-file, Task Manager, or `taskkill /im go-tint.exe`. With --console,
@@ -49,6 +56,7 @@ public sealed record Options
             string name = args[i];
             if (name is "-h" or "--help" or "/?") return null;
             if (name == "--console") { o = o with { ShowConsole = true }; continue; }
+            if (name == "--version") { o = o with { ShowVersion = true }; continue; }
             if (i + 1 >= args.Length) throw new ArgumentException($"{name} needs a value");
             string v = args[++i];
             o = name switch

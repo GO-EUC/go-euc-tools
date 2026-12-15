@@ -43,6 +43,7 @@ There is no window other than the marker. Stop it with `--seconds`, `--stop-file
 | `--log` | `%TEMP%\go_mark_log.csv` | every marker drawn (frame, clock); written line by line |
 | `--export` | | write one marker as a BMP and exit (works on any OS) |
 | `--console` | off | show a console window |
+| `--version` | | print the version and exit |
 
 The marker redraws once per desktop composition and the counter goes up by one per redraw. At start
 it prints where it is (`x`, `y`, size), which you need for reading the recordings.
@@ -63,4 +64,8 @@ H.264 compression and scaling.
   same scale on both sides. Use 100% display scaling and full-screen recordings.
 - It keeps the screen changing, which costs some bandwidth and CPU. Keep it identical across
   scenarios and measure the effect once with and without it.
+- Exit codes: 0 when it stopped normally (`--seconds`, `--stop-file`, Ctrl+C, or `taskkill` without
+  `/f`), 1 when it could not start (for example the folder of `--log` or `--stop-file` does not exist),
+  2 for a bad option. Started without a console (from a shortcut or a task), help and errors appear in
+  a message box that waits for a click.
 - Windows only. Not code-signed.

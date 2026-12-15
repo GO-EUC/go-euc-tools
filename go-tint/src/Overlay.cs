@@ -69,8 +69,15 @@ public sealed class Overlay : IDisposable
     /// <summary>Stay above windows opened later.</summary>
     public void KeepOnTop() => SetWindowPos(_window, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
 
+    /// <summary>
+    /// Set when the window was asked to close (WM_CLOSE, as sent by `taskkill /im` without /f).
+    /// The window is left for Dispose, so the program can stop normally and finish its log.
+    /// </summary>
+    public bool CloseRequested { get; private set; }
+
     private IntPtr HandleMessage(IntPtr hwnd, uint message, IntPtr w, IntPtr l)
     {
+        if (message == 0x0010) { CloseRequested = true; return IntPtr.Zero; }  // WM_CLOSE
         if (message != 0x000F) return DefWindowProc(hwnd, message, w, l);     // only WM_PAINT
 
         IntPtr dc = BeginPaint(hwnd, out PAINTSTRUCT paint);
