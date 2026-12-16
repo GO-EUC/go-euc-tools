@@ -90,11 +90,21 @@ jobs:
           }
           if ($mark.ExitCode -ne 0 -or $tint.ExitCode -ne 0) { throw 'an overlay exited with an error' }
 
+      # The Python readers ship with the executables, so a consumer decodes a recording with the reader of the same
+      # release that drew the overlay. Copied byte for byte (no line ending changes): their sha256 must match the
+      # checksums below on every platform.
+      - name: Add the Python readers
+        shell: pwsh
+        run: |
+          foreach ($reader in 'go-mark/reader/go_mark.py', 'go-tint/reader/go_tint.py') {
+            Copy-Item -LiteralPath $reader -Destination artifacts/ -Force
+          }
+
       # sha256sum format with LF line endings, so `sha256sum -c SHA256SUMS.txt` works on Linux too.
       - name: Write checksums
         shell: pwsh
         run: |
-          $lines = Get-FileHash artifacts/*.exe -Algorithm SHA256 |
+          $lines = Get-FileHash artifacts/*.exe, artifacts/*.py -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
           [IO.File]::WriteAllText("$PWD/artifacts/SHA256SUMS.txt", ($lines -join "`n") + "`n")
           Get-Content artifacts/SHA256SUMS.txt
