@@ -1,0 +1,2 @@
+# The Python readers are release assets with a sha256: keep them LF on every checkout (Windows build runner too)
+*.py text eol=lf

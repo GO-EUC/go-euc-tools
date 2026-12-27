@@ -1,8 +1,9 @@
 name: release
 
 # Every push to main that changes a tool builds both tools and publishes them as a GitHub Release with the
-# assets go-mark.exe, go-tint.exe and SHA256SUMS.txt. No manual tagging: the version is YY.M.<run number>
-# (UTC year and month of the run, then this workflow's run number), e.g. 26.12.42, tag v26.12.42.
+# assets go-mark.exe, go-tint.exe, the Python readers go_mark.py and go_tint.py, and SHA256SUMS.txt. No manual
+# tagging: the version is YY.M.<run number> (UTC year and month of the run, then this workflow's run number),
+# e.g. 26.12.42, tag v26.12.42.
 # The month has no leading zero (26.3.17, not 26.03.17): .NET versions and SemVer do not allow one.
 # Run it by hand (workflow_dispatch) to release the current main without a change.
 
@@ -66,8 +67,12 @@ jobs:
         working-directory: assets
         run: |
           ls -l
-          for f in go-mark.exe go-tint.exe SHA256SUMS.txt; do
+          for f in go-mark.exe go-tint.exe go_mark.py go_tint.py SHA256SUMS.txt; do
             [ -s "$f" ] || { echo "::error::missing release asset $f"; exit 1; }
+          done
+          # every asset must be listed, not only pass the check of the lines that are there
+          for f in go-mark.exe go-tint.exe go_mark.py go_tint.py; do
+            grep -qE "^[0-9a-f]{64}  $f\$" SHA256SUMS.txt || { echo "::error::$f is not listed in SHA256SUMS.txt"; exit 1; }
           done
           sha256sum -c SHA256SUMS.txt
 
@@ -79,7 +84,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           SHA: ${{ github.sha }}
         run: |
-          assets=(go-mark.exe go-tint.exe SHA256SUMS.txt)
+          assets=(go-mark.exe go-tint.exe go_mark.py go_tint.py SHA256SUMS.txt)
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
